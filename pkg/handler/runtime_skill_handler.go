@@ -184,14 +184,14 @@ func (h *RuntimeSkillHandler) File(c *gin.Context) {
 		return
 	}
 	etag := quoteETag("sha256:" + file.SHA256)
-	if matchesETag(c.GetHeader("If-None-Match"), "sha256:"+file.SHA256) {
-		c.Header("ETag", etag)
-		c.Status(http.StatusNotModified)
-		return
-	}
 	content, err := h.svc.GetRuntimeFile(c.Request.Context(), skillRefFromSkill(*skill), ver.Version, filePath, middleware.GetUser(c))
 	if err != nil {
 		writeRuntimeErrorFromError(c, err)
+		return
+	}
+	if matchesETag(c.GetHeader("If-None-Match"), "sha256:"+file.SHA256) {
+		c.Header("ETag", etag)
+		c.Status(http.StatusNotModified)
 		return
 	}
 	mediaType := file.MediaType
@@ -200,7 +200,6 @@ func (h *RuntimeSkillHandler) File(c *gin.Context) {
 	}
 	c.Header("ETag", etag)
 	c.Header("X-Saker-File-SHA256", file.SHA256)
-	c.Header("Cache-Control", runtimeCacheControl(c.Query("digest")))
 	c.Data(http.StatusOK, mediaType, content)
 }
 
@@ -637,13 +636,6 @@ func detectMediaType(filePath string, content []byte) string {
 		return mt
 	}
 	return http.DetectContentType(content)
-}
-
-func runtimeCacheControl(digest string) string {
-	if strings.TrimSpace(digest) != "" {
-		return "public, max-age=31536000, immutable"
-	}
-	return "private, max-age=300"
 }
 
 func writeRuntimeErrorFromError(c *gin.Context, err error) {
