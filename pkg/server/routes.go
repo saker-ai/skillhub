@@ -104,6 +104,9 @@ func (s *Server) RegisterRoutes(r gin.IRouter) {
 	api := r.Group("/api/v1")
 
 	runtimeSkills := r.Group("/api/runtime")
+	// A digest pins bytes, not access: visibility, membership and moderation may change.
+	// Do not allow a shared or browser cache to bypass the next authorization check.
+	runtimeSkills.Use(runtimeNoStore)
 	runtimeSkills.Use(s.rateLimiter.RateLimit("read"))
 	runtimeSkills.Use(middleware.OptionalAuth(s.idp))
 	{
@@ -329,4 +332,9 @@ func (s *Server) RegisterStatic(engine *gin.Engine) {
 		}
 		c.Data(200, "text/html; charset=utf-8", indexHTML)
 	})
+}
+
+func runtimeNoStore(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	c.Next()
 }
