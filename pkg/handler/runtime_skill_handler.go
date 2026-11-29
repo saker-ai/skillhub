@@ -340,7 +340,7 @@ func (h *RuntimeSkillHandler) runtimeSkillResponse(c *gin.Context, skill *model.
 		out.Manifest = manifest
 	}
 	if include[runtimeSkillMdInclude] {
-		content, err := h.svc.GetFile(c.Request.Context(), skillRefFromSkill(*skill), ver.Version, "SKILL.md", middleware.GetUser(c))
+		content, err := h.svc.GetFile(c.Request.Context(), skillRefFromSkill(*skill), ver.Version, manifest.Entrypoint, middleware.GetUser(c))
 		if err != nil {
 			return nil, err
 		}
@@ -460,8 +460,14 @@ func buildRuntimeManifest(ver *model.SkillVersion) (*runtimeManifest, error) {
 		})
 	}
 	sort.Slice(out.Files, func(i, j int) bool { return out.Files[i].Path < out.Files[j].Path })
-	if _, ok := out.file("SKILL.md"); !ok {
-		return nil, runtimeHTTPError{status: http.StatusNotFound, code: "file_not_found", message: "SKILL.md not found"}
+	if _, ok := out.file(out.Entrypoint); !ok {
+		// Preserve the exact original root path. Legacy uppercase entrypoints
+		// (including packages with a distinct lowercase resource) retain their
+		// existing digest; do not alias, rename, or case-fold arbitrary paths.
+		if _, ok := out.file("skill.md"); !ok {
+			return nil, runtimeHTTPError{status: http.StatusNotFound, code: "file_not_found", message: "SKILL.md not found"}
+		}
+		out.Entrypoint = "skill.md"
 	}
 	var deps []model.SkillDependency
 	if len(ver.Dependencies) > 0 {
